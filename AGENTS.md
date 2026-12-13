@@ -10,6 +10,8 @@ Per-tool documentation lives in each tool's description (visible on tool call). 
 
 Working on this repository's code rather than using its tools? Contributor rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Developer-requested internal notes belong in the git-ignored `notes/` directory.
+
 ## Prefer `rider_*` over base MCP Server tools
 
 The base JetBrains MCP Server (`com.intellij.mcpServer`) ships its own database tools. **Use the `rider_*` versions instead** — they handle more DBMS types and edge cases:
