@@ -285,18 +285,23 @@ class UniversalWorkspaceConfigToolset : McpToolset {
             val runnableModel = solution?.let { s ->
                 Class.forName("com.jetbrains.rider.model.RunnableProjectsModel_PregeneratedKt")
                     .getMethod("getRunnableProjectsModel", solutionClass)
-                    .invoke(null, s) as? com.jetbrains.rider.model.RunnableProjectsModel
+                    .invoke(null, s)
             }
 
-            val projectDir = project.projectDir()
-            val projects = runnableModel?.projects?.valueOrNull?.map { rp ->
-                projectConfig(projectDir, rp)
-            } ?: emptyList()
+            // Use reflection to access projects.list (projects field -> list getter)
+            val projectsList = try {
+                runnableModel?.javaClass?.getMethod("getProjects")?.invoke(runnableModel) as? Collection<Any>
+            } catch (_: Throwable) {
+                null
+            }
+            val projects = projectsList?.toList() ?: emptyList()
 
             return if (projects.isNotEmpty()) {
                 buildJsonObject {
                     putJsonArray("runnableProjects") {
-                        projects.forEach { add(it) }
+                        projects.forEach { rp ->
+                            add(projectConfig(rp))
+                        }
                     }
                 }
             } else null
@@ -306,38 +311,76 @@ class UniversalWorkspaceConfigToolset : McpToolset {
         return null // Explicit return for compiler
     }
 
-    private fun projectConfig(projectDir: Path?, rp: com.jetbrains.rider.model.RunnableProject): JsonObject {
-        val outputs = rp.projectOutputs
-        val output = outputs.firstOrNull()
-        val cfg = output?.configuration
-        val tfm = output?.tfm?.presentableName ?: ""
+    private fun projectConfig(rp: Any): JsonObject {
+        val rpClass = rp.javaClass
+        
+        // Get outputs
+        val outputs = try {
+            rpClass.getMethod("getProjectOutputs").invoke(rp) as? Collection<Any>
+        } catch (_: Throwable) {
+            null
+        }
+        
+        val output = outputs?.firstOrNull()
+        
+        // Get configuration from output
+        val cfg = try {
+            output?.let { o ->
+                o.javaClass.getMethod("getConfiguration").invoke(o)
+            }
+        } catch (_: Throwable) {
+            null
+        }
+        
+        // Get tfm (Target Framework Moniker)
+        val tfm = try {
+            val tfmField = output?.javaClass?.getField("tfm")
+            val tfmObj = tfmField?.get(output)
+            tfmObj?.javaClass?.getMethod("getPresentableName")?.invoke(tfmObj)?.toString() ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+
+        // Get properties from rp using reflection
+        val name = try { rpClass.getMethod("getName").invoke(rp)?.toString() ?: "" } catch (_: Throwable) { "" }
+        val projectFilePath = try { rpClass.getMethod("getProjectFilePath").invoke(rp)?.toString() ?: "" } catch (_: Throwable) { "" }
+        val kind = try { rpClass.getMethod("getKind").invoke(rp)?.toString() ?: "" } catch (_: Throwable) { "" }
+        
+        // Get cfg properties
+        val cfgConfiguration = try { cfg?.javaClass?.getMethod("getConfiguration")?.invoke(cfg)?.toString() ?: "" } catch (_: Throwable) { "" }
+        val cfgPlatform = try { cfg?.javaClass?.getMethod("getPlatform")?.invoke(cfg)?.toString() ?: "" } catch (_: Throwable) { "" }
+        
+        // Get output properties
+        val exePath = try { output?.javaClass?.getMethod("getExePath")?.invoke(output)?.toString() ?: "" } catch (_: Throwable) { "" }
+        val workingDirectory = try { output?.javaClass?.getMethod("getWorkingDirectory")?.invoke(output)?.toString() ?: "" } catch (_: Throwable) { "" }
 
         return buildJsonObject {
-            put("name", rp.name)
-            put("projectFile", rp.projectFilePath)
-            put("kind", rp.kind.toString())
-            cfg?.let {
-                put("configuration", it.configuration)
-                put("platform", it.platform)
-            }
+            put("name", name)
+            put("projectFile", projectFilePath)
+            put("kind", kind)
+            put("configuration", cfgConfiguration)
+            put("platform", cfgPlatform)
             put("targetFramework", tfm)
-            output?.let {
-                put("exePath", it.exePath)
-                put("workingDirectory", it.workingDirectory)
-            }
+            put("exePath", exePath)
+            put("workingDirectory", workingDirectory)
             putJsonArray("outputs") {
-                outputs.forEach { o ->
+                outputs?.forEach { o ->
                     addJsonObject {
-                        put("tfm", o.tfm?.presentableName ?: "")
-                        put("configuration", o.configuration?.configuration ?: "")
-                        put("platform", o.configuration?.platform ?: "")
-                        put("exePath", o.exePath)
+                        val oTfm = try { o.javaClass.getField("tfm")?.get(o)?.let { it.javaClass.getMethod("getPresentableName")?.invoke(it)?.toString() ?: "" } } catch (_: Throwable) { "" }
+                        val oCfg = try { o.javaClass.getMethod("getConfiguration").invoke(o) } catch (_: Throwable) { null }
+                        val oCfgConfiguration = try { oCfg?.javaClass?.getMethod("getConfiguration")?.invoke(oCfg)?.toString() ?: "" } catch (_: Throwable) { "" }
+                        val oCfgPlatform = try { oCfg?.javaClass?.getMethod("getPlatform")?.invoke(oCfg)?.toString() ?: "" } catch (_: Throwable) { "" }
+                        val oExePath = try { o.javaClass.getMethod("getExePath").invoke(o)?.toString() ?: "" } catch (_: Throwable) { "" }
+                        put("tfm", oTfm)
+                        put("configuration", oCfgConfiguration)
+                        put("platform", oCfgPlatform)
+                        put("exePath", oExePath)
                     }
                 }
             }
             putJsonObject("properties") {
-                put("Configuration", cfg?.configuration ?: "")
-                if (cfg?.platform?.isNotBlank() == true) put("Platform", cfg.platform)
+                put("Configuration", cfgConfiguration)
+                if (cfgPlatform.isNotBlank()) put("Platform", cfgPlatform)
                 put("TargetFramework", tfm)
             }
         }

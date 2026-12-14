@@ -92,7 +92,10 @@ class DatabaseConnectionToolset : McpToolset {
         )
         return runOnEdt {
             if (!DbNavigationUtils.canNavigateToData(found)) mcpFail("'$table' has no data view (kind ${found.kind}).")
-            DbNavigationUtils.navigateToData(found, true)
+            // 263 moved the static navigateToData into the impl-only DbNavigationUtilsCore (not a public API).
+            // The public navigatable wrapper performs the same call in 262 and 263; canNavigateToData above
+            // guarantees it resolves to the data view rather than the source.
+            DbNavigationUtils.createToDataOrSourceNavigatable(found).navigate(true)
             buildJsonObject {
                 put("status", "opened")
                 put("dataSource", ds.name)

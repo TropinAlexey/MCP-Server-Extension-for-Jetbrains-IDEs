@@ -5,11 +5,18 @@ plugins {
 
 dependencies {
     intellijPlatform {
-        rider("2026.2.3.1") {
+        rider("2026.3.1") {
             useInstaller = false
         }
         bundledPlugin("com.intellij.mcpServer")
         bundledPlugin("com.intellij.database")
+        // 2026.3 (263) modularized the platform: the xdebugger API, the test runner's smRunner
+        // classes and DbNavigationUtils are no longer reachable through the transitive dependencies
+        // of the IDE artifact, so they are declared explicitly (the modules exist in 262 as well).
+        bundledModule("intellij.platform.debugger")
+        bundledModule("intellij.platform.testRunner")
+        bundledModule("intellij.platform.smRunner")
+        bundledModule("intellij.database.connectivity.ex")
         // Rider-only classes are needed at compile time (SweaTools, ProfilingTools, etc.)
         // but loaded only in Rider via rider-only.xml (optional dependency).
         // In RustRover these classes are never instantiated.
@@ -43,7 +50,7 @@ tasks.withType<Test> {
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {
-            sinceBuild = "262"
+            sinceBuild = "263"
         }
         changeNotes = file("CHANGELOG.html").readText()
     }
@@ -63,12 +70,16 @@ intellijPlatform {
             val localRider = providers.environmentVariable("RIDER_PATH").orElse("/Applications/Rider.app/Contents").get()
             val hasLocalRider = file(localRider).exists()
             if (hasLocalRider) local(localRider)
-            // Every Rider line the plugin claims (sinceBuild..EAP): the Marketplace verifier rejected
+            // Every Rider line the plugin claims (sinceBuild..latest release): the Marketplace verifier rejected
             // 1.2.7 on the 263 EAP, which the local IDE alone does not catch.
-            // Rider ships as maven artifacts only (no installer): list versions explicitly and bump the EAP.
+            // Rider ships as maven artifacts only (no installer): list versions explicitly and bump them on release.
+            // 263.x = the supported line (sinceBuild=263), 2026.3.1 = the current stable (compile target).
+            // All IDEs are versioned on the same cadence; verify on the latest patch of 263.x only.
+            // Note: McpToolset.displayName()/displayDescription() are new in 263.x.
+            val verifyVersions = listOf("2026.3.1")
             val versions = when {
-                providers.gradleProperty("verifyAllRiders").isPresent -> listOf("2026.2.3.1", "2026.3-EAP7-SNAPSHOT")
-                !hasLocalRider -> listOf("2026.2.3.1")
+                providers.gradleProperty("verifyAllRiders").isPresent -> verifyVersions
+                !hasLocalRider -> verifyVersions.filter { it == "2026.3.1" }
                 else -> emptyList()
             }
             for (version in versions) {
