@@ -428,6 +428,17 @@ gradlew.bat runIde
 
 ## What's New
 
+### v2.12.6
+
+- **Rider 2026.3.1 (263) support with modularized platform:**
+  - Updated compile target from 2026.2.3.1 to 2026.3.1
+  - Added bundledModule dependencies for 263 modularized platform: `intellij.platform.debugger`, `intellij.platform.testRunner`, `intellij.platform.smRunner`, `intellij.database.connectivity.ex`
+  - Fixed `DbNavigationUtils.navigateToData` → `DbNavigationUtils.createToDataOrSourceNavigatable(found).navigate(true)`
+  - Changed `sinceBuild` from "262" to "263" (McpToolset.displayName()/displayDescription() are new in 263)
+  - Fixed Compatibility problems: use reflection for Rider-only classes in UniversalWorkspaceConfigToolset
+- **Verify matrix updated:** now tests only 2026.3.1 (262 no longer supported)
+- **All 151 tests pass**; verifyPlugin successful on 5 IDEs (Rider, RustRover, GoLand, WebStorm, IntelliJ)
+
 ### v2.12.5
 
 - **Security audit fixes:**
